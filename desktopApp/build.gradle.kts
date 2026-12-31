@@ -23,6 +23,16 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "com.lowbottgames.costsplitter"
             packageVersion = "1.0.0"
+
+            macOS {
+                iconFile = layout.projectDirectory.file("icons/icon.icns")
+            }
+            windows {
+                iconFile = layout.projectDirectory.file("icons/icon.ico")
+            }
+            linux {
+                iconFile = layout.projectDirectory.file("icons/icon.png")
+            }
         }
     }
 }

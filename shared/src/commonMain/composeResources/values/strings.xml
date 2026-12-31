@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cost Splitter</string>
+
+    <string name="add_event">Add Event</string>
+    <string name="edit_event">Edit Event</string>
+    <string name="add_item">Add Item</string>
+    <string name="edit_item">Edit Item</string>
+    <string name="add_person">Add Person</string>
+    <string name="edit_person">Edit Person</string>
+    <string name="add_payment">Add Payment</string>
+    <string name="edit_payment">Edit Payment</string>
+    <string name="rate">Rate</string>
+
+    <string name="event_name">Event Name</string>
+    <string name="item_name">Item Name</string>
+    <string name="name">Name</string>
+    <string name="amount">Amount</string>
+    <string name="currency">Currency</string>
+
+    <string name="persons">Persons</string>
+    <string name="paid_for">Paid For</string>
+    <string name="paid_by">Paid By</string>
+    <string name="items">Items</string>
+    <string name="cost_split">Cost Split</string>
+
+    <string name="gets_back">Gets back</string>
+    <string name="owes">Owes</string>
+    <string name="settled">Settled up</string>
+
+    <string name="add">Add</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="more_options">More options</string>
+
+    <string name="no_events">No events yet. Add one to start splitting costs.</string>
+    <string name="no_items">No items yet. Add what was paid for.</string>
+    <string name="no_event_selected">Select an event to see its items and cost split.</string>
+    <string name="no_person_selected">No receiver for this item</string>
+    <string name="no_payments">No payments for this item</string>
+    <string name="no_shares">Not part of any item</string>
+
+    <string name="missing_person">Missing person</string>
+    <string name="error_name">Input a name</string>
+    <string name="error_event_name">Input an event name</string>
+    <string name="error_item_name">Input an item name</string>
+    <string name="error_amount">Input a valid amount</string>
+    <string name="error_no_persons">There must be at least 1 person in an event. Add a person?</string>
+</resources>

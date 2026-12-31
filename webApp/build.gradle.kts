@@ -9,6 +9,7 @@ plugins {
 kotlin {
     js {
         browser()
+        useEsModules()
         binaries.executable()
     }
 
