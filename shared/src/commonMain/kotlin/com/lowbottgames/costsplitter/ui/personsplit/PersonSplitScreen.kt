@@ -1,8 +1,10 @@
 package com.lowbottgames.costsplitter.ui.personsplit
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -27,12 +29,15 @@ import com.lowbottgames.costsplitter.ui.components.BalanceText
 import com.lowbottgames.costsplitter.ui.components.ContentList
 import com.lowbottgames.costsplitter.ui.components.EmptyContent
 import com.lowbottgames.costsplitter.ui.components.LoadingContent
+import com.lowbottgames.costsplitter.ui.components.SectionHeader
 import com.lowbottgames.costsplitter.ui.components.readableWidth
 import com.lowbottgames.costsplitter.ui.theme.CostSplitterTheme
 import costsplitter.shared.generated.resources.Res
 import costsplitter.shared.generated.resources.back
 import costsplitter.shared.generated.resources.ic_arrow_back
+import costsplitter.shared.generated.resources.items
 import costsplitter.shared.generated.resources.no_shares
+import costsplitter.shared.generated.resources.repayments
 
 @Composable
 internal fun PersonSplitRoute(
@@ -84,11 +89,21 @@ internal fun PersonSplitScreen(
     ) { innerPadding ->
         when {
             uiState !is PersonSplitUiState.Ready -> LoadingContent(Modifier.padding(innerPadding))
-            uiState.itemBalances.isEmpty() -> EmptyContent(
+            uiState.itemBalances.isEmpty() && uiState.repayments.isEmpty() -> EmptyContent(
                 message = Res.string.no_shares,
                 modifier = Modifier.padding(innerPadding)
             )
             else -> ContentList(contentPadding = innerPadding) {
+                if (uiState.repayments.isNotEmpty()) {
+                    item { SectionHeader(Res.string.repayments) }
+                    items(uiState.repayments) { (person, amount) ->
+                        ListItem(
+                            content = { Text(person) },
+                            trailingContent = { BalanceText(amount, uiState.currencySymbol) }
+                        )
+                    }
+                    item { SectionHeader(Res.string.items) }
+                }
                 itemsIndexed(
                     items = uiState.itemBalances,
                     key = { _, itemBalance -> itemBalance.item.id }

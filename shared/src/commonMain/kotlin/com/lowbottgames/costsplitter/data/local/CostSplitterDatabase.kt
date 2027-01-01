@@ -16,9 +16,10 @@ internal const val DATABASE_NAME = "costsplitter-db"
         PersonEntity::class,
         ItemEntity::class,
         ItemParticipantEntity::class,
-        PaymentEntity::class
+        PaymentEntity::class,
+        RepaymentEntity::class
     ],
-    version = 2
+    version = 3
 )
 @ConstructedBy(CostSplitterDatabaseConstructor::class)
 internal abstract class CostSplitterDatabase : RoomDatabase() {
@@ -34,7 +35,7 @@ internal fun RoomDatabase.Builder<CostSplitterDatabase>.buildRepository(
     driver: SQLiteDriver
 ): CostSplitterRepository {
     val database = setDriver(driver)
-        .addMigrations(LegacyDatabaseMigration)
+        .addMigrations(LegacyDatabaseMigration, LedgerMigration)
         .build()
     return RoomCostSplitterRepository(database.costSplitterDao())
 }

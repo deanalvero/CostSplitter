@@ -17,18 +17,25 @@ data class PaymentDraft(
     val id: Long = UNSAVED_ID
 )
 
+@Serializable
 data class EventDraft(
     val name: String,
     val currencySymbol: String,
     val people: List<PersonDraft>,
-    val id: Long = UNSAVED_ID
+    val id: Long = UNSAVED_ID,
+    val removedPeople: Set<Long> = emptySet()
 )
 
+@Serializable
 data class ItemDraft(
     val eventId: Long,
     val name: String,
     val amount: Money,
     val participantIds: Set<Long>,
     val payments: List<PaymentDraft>,
-    val id: Long = UNSAVED_ID
+    val id: Long = UNSAVED_ID,
+    val split: Split = Split(),
+    val date: String = "",
+    val notes: String = "",
+    val category: String = ""
 )

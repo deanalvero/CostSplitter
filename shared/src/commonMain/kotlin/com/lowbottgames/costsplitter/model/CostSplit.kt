@@ -1,29 +1,43 @@
 package com.lowbottgames.costsplitter.model
 
-fun EventDetails.personBalances(): List<PersonBalance> = people.map { person ->
-    PersonBalance(
-        person = person,
-        balance = itemBalances(person.id).map(ItemBalance::balance).sum()
-    )
+val Item.paid: Money get() = payments.map(Payment::amount).sum()
+
+fun EventDetails.personBalances(): List<PersonBalance> {
+    val totals = mutableMapOf<Long, Money>()
+    fun add(id: Long, value: Money) {
+        totals[id] = (totals[id] ?: Money.Zero) + value
+    }
+    items.forEach { item ->
+        item.balances(event.currencySymbol).forEach { (id, amount) -> add(id, amount) }
+    }
+    repayments.forEach {
+        add(it.fromId, it.amount)
+        add(it.toId, Money.Zero - it.amount)
+    }
+    return people.map { PersonBalance(it, totals[it.id] ?: Money.Zero) }
 }
 
 fun EventDetails.itemBalances(personId: Long): List<ItemBalance> = items.mapNotNull { item ->
-    item.balanceOf(personId)?.let { balance -> ItemBalance(item, balance) }
+    item.balanceOf(personId, event.currencySymbol)?.let { balance -> ItemBalance(item, balance) }
 }
 
-fun Item.balanceOf(personId: Long): Money? {
-    val personPayments = payments.filter { it.personId == personId }
-    val participantIndex = participantIds.indexOf(personId)
-    val isParticipant = participantIndex >= 0
-    if (!isParticipant && personPayments.isEmpty()) return null
+fun Item.balanceOf(personId: Long, currency: String = ""): Money? = balances(currency)[personId]
 
-    val credited = minOf(personPayments.map(Payment::amount).sum(), amount)
-    val share = if (isParticipant) shareAt(participantIndex) else Money.Zero
-    return credited - share
+private fun Item.balances(currency: String): Map<Long, Money> {
+    val credits = payments.groupingBy { it.personId }.fold(Money.Zero) { sum, payment ->
+        minOf(sum + payment.amount, amount)
+    }.toMutableMap()
+    split.allocate(amount, participantIds, currency)?.forEach { (id, share) ->
+        credits[id] = (credits[id] ?: Money.Zero) - share
+    }
+    return credits
 }
 
-private fun Item.shareAt(participantIndex: Int): Money {
-    val baseShare = amount.minorUnits / participantIds.size
-    val leftoverUnits = amount.minorUnits % participantIds.size
-    return Money(if (participantIndex < leftoverUnits) baseShare + 1 else baseShare)
-}
+fun EventDetails.canSettle(): Boolean =
+    items.all { item ->
+        item.paid == item.amount &&
+            item.split.allocate(item.amount, item.participantIds, event.currencySymbol) != null &&
+            (!event.currencySymbol.isWholeCurrency() ||
+                (item.amount.minorUnits % 100 == 0L && item.payments.all { it.amount.minorUnits % 100 == 0L }))
+    } && (!event.currencySymbol.isWholeCurrency() || repayments.all { it.amount.minorUnits % 100 == 0L }) &&
+        personBalances().map { it.balance }.sum() == Money.Zero

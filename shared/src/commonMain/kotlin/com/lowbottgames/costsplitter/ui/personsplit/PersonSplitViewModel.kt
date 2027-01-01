@@ -7,7 +7,7 @@ import com.lowbottgames.costsplitter.model.EventDetails
 import com.lowbottgames.costsplitter.model.ItemBalance
 import com.lowbottgames.costsplitter.model.Money
 import com.lowbottgames.costsplitter.model.itemBalances
-import com.lowbottgames.costsplitter.model.sum
+import com.lowbottgames.costsplitter.model.personBalances
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
@@ -22,7 +22,8 @@ internal sealed interface PersonSplitUiState {
         val personName: String,
         val currencySymbol: String,
         val total: Money,
-        val itemBalances: List<ItemBalance>
+        val itemBalances: List<ItemBalance>,
+        val repayments: List<Pair<String, Money>> = emptyList()
     ) : PersonSplitUiState
 }
 
@@ -47,7 +48,16 @@ private fun EventDetails.toUiState(personId: Long): PersonSplitUiState.Ready {
     return PersonSplitUiState.Ready(
         personName = people.first { it.id == personId }.name,
         currencySymbol = event.currencySymbol,
-        total = balances.map(ItemBalance::balance).sum(),
+        total = personBalances().first { it.person.id == personId }.balance,
+        repayments = repayments.mapNotNull { payment ->
+            val other = when (personId) {
+                payment.fromId -> payment.toId
+                payment.toId -> payment.fromId
+                else -> return@mapNotNull null
+            }
+            val name = people.firstOrNull { it.id == other }?.name ?: return@mapNotNull null
+            name to if (personId == payment.fromId) payment.amount else Money.Zero - payment.amount
+        },
         itemBalances = balances
     )
 }

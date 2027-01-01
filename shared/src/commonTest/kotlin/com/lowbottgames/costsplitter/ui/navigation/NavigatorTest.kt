@@ -40,4 +40,18 @@ class NavigatorTest {
 
         assertEquals(listOf<NavKey>(Destination.Events), backStack)
     }
+
+    @Test
+    fun guardedNavigationWaitsForDiscard() {
+        navigator.openEvent(1)
+        navigator.addItem(1)
+        navigator.guard = { action -> navigator.checkChanges(true, action) }
+        navigator.goBack()
+        navigator.keepEditing()
+        assertEquals(Destination.ItemEditor(1), backStack.last())
+        navigator.openEvent(2)
+        assertEquals(Destination.ItemEditor(1), backStack.last())
+        navigator.confirmDiscard()
+        assertEquals(Destination.Event(2), backStack.last())
+    }
 }

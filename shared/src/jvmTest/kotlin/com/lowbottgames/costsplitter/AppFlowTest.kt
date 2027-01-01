@@ -1,8 +1,10 @@
 package com.lowbottgames.costsplitter
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -11,7 +13,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import com.lowbottgames.costsplitter.data.createCostSplitterRepository
 import java.io.File
@@ -82,6 +86,46 @@ class AppFlowTest {
         awaitText("Name")
     }
 
+    @Test
+    fun guardsChangesAndChecksNames() = runDesktopComposeUiTest(width = 420, height = 830) {
+        setContent { App(repository) }
+        onNodeWithContentDescription("Add Event").performClick()
+        awaitText("Event Name")
+        onNodeWithText("Add").performClick()
+        awaitText("Add Person")
+        val dialogField = hasSetTextAction() and hasAnyAncestor(isDialog())
+        onNode(dialogField).assertIsFocused().performTextInput("Alex")
+        onNode(dialogField).performKeyInput { pressKey(Key.Enter) }
+        awaitText("Alex")
+        onNodeWithText("Add").performClick()
+        awaitText("Add Person")
+        onNode(dialogField).performTextInput("alex")
+        awaitText("This name is already used in this event.")
+        onNodeWithText("Cancel").performClick()
+        awaitText("Discard unsaved changes?")
+        onNodeWithText("Discard").performClick()
+        waitUntil { onAllNodesWithText("Add Person").fetchSemanticsNodes().isEmpty() }
+        onNodeWithContentDescription("Close").performClick()
+        awaitText("Discard unsaved changes?")
+        onNodeWithText("Keep editing").performClick()
+        onNodeWithText("Alex").assertIsDisplayed()
+    }
+
+    @Test
+    fun eventDeletionCanBeUndone() = runDesktopComposeUiTest(width = 420, height = 830) {
+        setContent { App(repository) }
+        createEvent()
+        onNodeWithText("Beach trip").performClick()
+        awaitText("Items")
+        onNodeWithContentDescription("Edit Event").performClick()
+        awaitText("Delete")
+        onNodeWithText("Delete").performClick()
+        onNode(hasText("Delete") and hasAnyAncestor(isDialog())).performClick()
+        awaitText("Undo")
+        onNodeWithText("Undo").performClick()
+        awaitText("Beach trip")
+    }
+
     private fun ComposeUiTest.createEvent() {
         onNodeWithContentDescription("Add Event").performClick()
         awaitText("Event Name")
@@ -103,8 +147,6 @@ class AppFlowTest {
         awaitText("Item Name")
         onNode(hasSetTextAction() and hasText("Item Name")).performTextInput("Hotel")
         onNode(hasSetTextAction() and hasText("Amount")).performTextInput("100")
-        onNodeWithText("Alex").performClick()
-        onNodeWithText("Sam").performClick()
         onNodeWithText("Add").performClick()
         awaitText("Add Payment")
         onNode(hasSetTextAction() and hasText("Amount") and hasAnyAncestor(isDialog())).performTextInput("100")

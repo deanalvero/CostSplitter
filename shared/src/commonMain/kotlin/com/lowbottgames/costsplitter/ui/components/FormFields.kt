@@ -43,6 +43,7 @@ internal fun NameField(
     error: StringResource?,
     modifier: Modifier = Modifier,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
+    onSubmit: (() -> Unit)? = null,
     imeAction: ImeAction = ImeAction.Next
 ) {
     OutlinedTextField(
@@ -53,6 +54,7 @@ internal fun NameField(
         supportingText = error?.let { { Text(stringResource(it)) } },
         isError = error != null,
         keyboardOptions = KeyboardOptions(capitalization = capitalization, imeAction = imeAction),
+        onKeyboardAction = if (onSubmit != null) { { onSubmit() } } else null,
         lineLimits = TextFieldLineLimits.SingleLine
     )
 }
@@ -63,7 +65,8 @@ internal fun AmountField(
     label: StringResource,
     currencySymbol: String,
     error: StringResource?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSubmit: (() -> Unit)? = null
 ) {
     OutlinedTextField(
         state = state,
@@ -75,6 +78,7 @@ internal fun AmountField(
         isError = error != null,
         inputTransformation = AmountInputTransformation,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        onKeyboardAction = if (onSubmit != null) { { onSubmit() } } else null,
         lineLimits = TextFieldLineLimits.SingleLine
     )
 }

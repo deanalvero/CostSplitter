@@ -5,6 +5,9 @@ import com.lowbottgames.costsplitter.model.ItemDraft
 import com.lowbottgames.costsplitter.model.Money
 import com.lowbottgames.costsplitter.model.PaymentDraft
 import com.lowbottgames.costsplitter.model.PersonDraft
+import com.lowbottgames.costsplitter.model.Repayment
+import com.lowbottgames.costsplitter.model.Split
+import com.lowbottgames.costsplitter.model.SplitMode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import java.io.File
@@ -13,6 +16,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class RoomCostSplitterRepositoryTest {
 
@@ -91,4 +95,52 @@ class RoomCostSplitterRepositoryTest {
 
     private suspend fun loadEvent() =
         assertNotNull(repository.observeEvent(repository.observeEvents().first().single().id).first())
+
+    @Test
+    fun restoresEventsItemsAndRepaymentsWithTheirOriginalIds() = runTest {
+        repository.saveEvent(EventDraft("Trip", "$", listOf(PersonDraft("Alex"), PersonDraft("Sam"))))
+        val (event, people) = loadEvent()
+        val (alex, sam) = people
+        val item = ItemDraft(
+            eventId = event.id,
+            name = "Hotel",
+            amount = Money(9000),
+            participantIds = setOf(alex.id, sam.id),
+            payments = listOf(PaymentDraft(alex.id, Money(9000))),
+            split = Split(SplitMode.Shares, mapOf(alex.id to 2L, sam.id to 1L)),
+            date = "2026-12-31",
+            notes = "Two beds",
+            category = "Stay"
+        )
+        repository.saveItem(item)
+        repository.recordRepayment(event.id, Repayment(sam.id, alex.id, Money(500)))
+        val original = loadEvent()
+        val stored = original.items.single()
+        assertEquals(item.split, stored.split)
+        assertEquals(item.date, stored.date)
+        assertEquals(item.notes, stored.notes)
+        assertEquals(item.category, stored.category)
+        val undoPayment = repository.deleteRepayment(event.id, original.repayments.single().id)
+        assertTrue(loadEvent().repayments.isEmpty())
+        undoPayment.restore()
+        assertEquals(original, loadEvent())
+        val undoItem = repository.deleteItem(event.id, stored.id)
+        assertTrue(loadEvent().items.isEmpty())
+        undoItem.restore()
+        assertEquals(original, loadEvent())
+        val undoEvent = repository.deleteEvent(event.id)
+        assertTrue(repository.observeEvents().first().isEmpty())
+        undoEvent.restore()
+        assertEquals(original, loadEvent())
+        repository.saveItem(item.copy(id = stored.id, payments = emptyList()))
+        assertTrue(loadEvent().items.single().payments.isEmpty())
+        repository.saveEvent(
+            EventDraft("Trip", "$", listOf(PersonDraft("Alex", alex.id)), event.id, setOf(sam.id))
+        )
+        val remaining = loadEvent()
+        assertEquals(listOf(alex), remaining.people)
+        assertEquals(listOf(alex.id), remaining.items.single().participantIds)
+        assertEquals(Split(), remaining.items.single().split)
+        assertTrue(remaining.repayments.isEmpty())
+    }
 }

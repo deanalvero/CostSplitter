@@ -101,4 +101,22 @@ class EventEditorViewModelTest {
 
     private fun createViewModel(eventId: Long?) =
         EventEditorViewModel(eventId, repository, SavedStateHandle())
+
+    @Test
+    fun removedPeopleAreRestoredAndFailuresCanBeRetried() {
+        val editor = createViewModel(1)
+        editor.editPerson(0)
+        editor.removePerson()
+        assertTrue(editor.hasChanges())
+        editor.undoPerson()
+        assertFalse(editor.hasChanges())
+        editor.selectCurrency("$")
+        repository.failWrites = true
+        editor.save()
+        assertTrue(editor.uiState.value.saveFailed)
+        assertFalse(editor.uiState.value.isSaving)
+        repository.failWrites = false
+        editor.save()
+        assertEquals(10L, repository.savedEvents.single().people.single().id)
+    }
 }

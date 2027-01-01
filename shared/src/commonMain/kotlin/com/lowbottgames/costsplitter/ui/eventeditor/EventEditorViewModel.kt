@@ -14,6 +14,7 @@ import com.lowbottgames.costsplitter.model.CurrencySymbols
 import com.lowbottgames.costsplitter.model.EventDraft
 import com.lowbottgames.costsplitter.model.PersonDraft
 import com.lowbottgames.costsplitter.model.UNSAVED_ID
+import com.lowbottgames.costsplitter.ui.components.tryWrite
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,12 +30,18 @@ internal data class EventEditorUiState(
     val isLoaded: Boolean = false,
     val currencySymbol: String = CurrencySymbols.first(),
     val people: List<PersonDraft> = emptyList(),
+    val removed: List<RemovedPerson> = emptyList(),
     val personDialog: PersonDialogState? = null,
     val showErrors: Boolean = false,
     val showMissingPerson: Boolean = false,
     @Transient val isSaving: Boolean = false,
+    val saveFailed: Boolean = false,
+    val original: EventDraft? = null,
     val isSaved: Boolean = false
 )
+
+@Serializable
+internal data class RemovedPerson(val index: Int, val person: PersonDraft)
 
 @Serializable
 internal data class PersonDialogState(
@@ -96,6 +103,33 @@ internal class EventEditorViewModel(
         }
     }
 
+    fun removePerson() {
+        mutableUiState.update { state ->
+            val index = state.personDialog?.index ?: return@update state
+            val people = state.people.toMutableList()
+            val removed = RemovedPerson(index, people.removeAt(index))
+            state.copy(people = people, removed = state.removed + removed, personDialog = null)
+        }
+    }
+
+    fun undoPerson() {
+        mutableUiState.update { state ->
+            val last = state.removed.lastOrNull() ?: return@update state
+            val people = state.people.toMutableList().apply { add(last.index, last.person) }
+            state.copy(people = people, removed = state.removed.dropLast(1))
+        }
+    }
+
+    fun hasChanges(): Boolean {
+        val state = uiState.value
+        val original = state.original
+        return state.isLoaded && !state.isSaved && (
+            nameState.text.toString() != original?.name.orEmpty() ||
+                state.currencySymbol != (original?.currencySymbol ?: CurrencySymbols.first()) ||
+                state.people != original?.people.orEmpty()
+            )
+    }
+
     fun dismissDialog() {
         mutableUiState.update { it.copy(personDialog = null, showMissingPerson = false) }
     }
@@ -104,7 +138,7 @@ internal class EventEditorViewModel(
         val state = uiState.value
         val name = nameState.text.trim().toString()
         when {
-            state.isSaving -> return
+            !state.isLoaded || state.isSaving || state.isSaved -> return
             name.isEmpty() -> mutableUiState.update { it.copy(showErrors = true) }
             state.people.isEmpty() -> mutableUiState.update { it.copy(showMissingPerson = true) }
             else -> persist(
@@ -112,28 +146,33 @@ internal class EventEditorViewModel(
                     name = name,
                     currencySymbol = state.currencySymbol,
                     people = state.people,
-                    id = eventId ?: UNSAVED_ID
+                    id = eventId ?: UNSAVED_ID,
+                    removedPeople = state.removed.map { it.person.id }.filter { it != UNSAVED_ID }.toSet()
                 )
             )
         }
     }
 
     private fun persist(draft: EventDraft) {
-        mutableUiState.update { it.copy(isSaving = true) }
+        mutableUiState.update { it.copy(isSaving = true, saveFailed = false) }
         viewModelScope.launch {
-            repository.saveEvent(draft)
-            mutableUiState.update { it.copy(isSaved = true) }
+            val success = tryWrite { repository.saveEvent(draft) }
+            mutableUiState.update {
+                it.copy(isSaved = success, saveFailed = !success, isSaving = false)
+            }
         }
     }
 
     private suspend fun load(eventId: Long) {
         val details = repository.observeEvent(eventId).filterNotNull().first()
+        val people = details.people.map { person -> PersonDraft(person.name, person.id) }
         nameState.setTextAndPlaceCursorAtEnd(details.event.name)
         mutableUiState.update {
             it.copy(
                 isLoaded = true,
                 currencySymbol = details.event.currencySymbol,
-                people = details.people.map { person -> PersonDraft(person.name, person.id) }
+                people = people,
+                original = EventDraft(details.event.name, details.event.currencySymbol, people, eventId)
             )
         }
     }

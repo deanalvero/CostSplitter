@@ -11,6 +11,7 @@ import com.lowbottgames.costsplitter.model.Money
 import com.lowbottgames.costsplitter.model.Payment
 import com.lowbottgames.costsplitter.model.PaymentDraft
 import com.lowbottgames.costsplitter.model.Person
+import com.lowbottgames.costsplitter.model.SplitMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -20,6 +21,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -54,8 +56,7 @@ class ItemEditorViewModelTest {
         val viewModel = createViewModel(itemId = null)
         viewModel.nameState.setTextAndPlaceCursorAtEnd("Taxi")
         viewModel.amountState.setTextAndPlaceCursorAtEnd("24.5")
-        viewModel.toggleParticipant(10)
-        viewModel.toggleParticipant(11)
+        assertEquals(setOf(10L, 11L), viewModel.uiState.value.participantIds)
         viewModel.toggleParticipant(10)
         viewModel.addPayment()
         viewModel.confirmPayment(personId = 10, amount = Money(2450))
@@ -104,4 +105,38 @@ class ItemEditorViewModelTest {
 
     private fun createViewModel(itemId: Long?) =
         ItemEditorViewModel(eventId = 1, itemId, repository, SavedStateHandle())
+
+    @Test
+    fun undoAndRetryPreserveTheDraft() {
+        val editor = createViewModel(5)
+        assertFalse(editor.hasChanges())
+        editor.editPayment(0)
+        editor.removePayment()
+        assertTrue(editor.hasChanges())
+        editor.undoPayment()
+        assertFalse(editor.hasChanges())
+        editor.changeNotes("Weekend stay")
+        repository.failWrites = true
+        editor.save()
+        assertTrue(editor.uiState.value.saveFailed)
+        assertFalse(editor.uiState.value.isSaving)
+        assertTrue(editor.hasChanges())
+        repository.failWrites = false
+        editor.save()
+        assertTrue(editor.uiState.value.isSaved)
+        assertEquals("Weekend stay", repository.savedItems.single().notes)
+    }
+
+    @Test
+    fun invalidSplitIsRejectedUntilCorrected() {
+        val editor = createViewModel(5)
+        editor.changeMode(SplitMode.Percent)
+        editor.changeSplit(10, "75")
+        editor.changeSplit(11, "20")
+        editor.save()
+        assertTrue(repository.savedItems.isEmpty())
+        editor.changeSplit(11, "25")
+        editor.save()
+        assertEquals(mapOf(10L to 7500L, 11L to 2500L), repository.savedItems.single().split.values)
+    }
 }

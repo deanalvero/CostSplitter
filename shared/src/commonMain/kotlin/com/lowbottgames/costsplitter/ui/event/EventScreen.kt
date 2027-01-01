@@ -24,7 +24,10 @@ import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,10 +36,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lowbottgames.costsplitter.data.CostSplitterRepository
+import com.lowbottgames.costsplitter.model.Event
+import com.lowbottgames.costsplitter.model.EventDetails
 import com.lowbottgames.costsplitter.model.Item
 import com.lowbottgames.costsplitter.model.Money
 import com.lowbottgames.costsplitter.model.Person
 import com.lowbottgames.costsplitter.model.PersonBalance
+import com.lowbottgames.costsplitter.model.paid
 import com.lowbottgames.costsplitter.ui.components.AddButton
 import com.lowbottgames.costsplitter.ui.components.AmountText
 import com.lowbottgames.costsplitter.ui.components.AppIconButton
@@ -50,22 +56,32 @@ import com.lowbottgames.costsplitter.ui.components.OverflowAction
 import com.lowbottgames.costsplitter.ui.components.OverflowMenu
 import com.lowbottgames.costsplitter.ui.components.SectionHeader
 import com.lowbottgames.costsplitter.ui.components.SupportingMessage
+import com.lowbottgames.costsplitter.ui.components.WarningText
+import com.lowbottgames.costsplitter.ui.navigation.Deletion
+import com.lowbottgames.costsplitter.ui.navigation.LocalDelete
+import com.lowbottgames.costsplitter.ui.share.ShareDialog
 import com.lowbottgames.costsplitter.ui.theme.CostSplitterTheme
 import costsplitter.shared.generated.resources.Res
 import costsplitter.shared.generated.resources.add_item
 import costsplitter.shared.generated.resources.back
 import costsplitter.shared.generated.resources.cost_split
+import costsplitter.shared.generated.resources.delete_repayment
 import costsplitter.shared.generated.resources.edit_event
 import costsplitter.shared.generated.resources.gets_back
 import costsplitter.shared.generated.resources.ic_add
 import costsplitter.shared.generated.resources.ic_arrow_back
 import costsplitter.shared.generated.resources.ic_edit
+import costsplitter.shared.generated.resources.ic_settle
+import costsplitter.shared.generated.resources.ic_share
 import costsplitter.shared.generated.resources.ic_star
 import costsplitter.shared.generated.resources.items
 import costsplitter.shared.generated.resources.no_items
 import costsplitter.shared.generated.resources.owes
+import costsplitter.shared.generated.resources.payment_mismatch
 import costsplitter.shared.generated.resources.rate
+import costsplitter.shared.generated.resources.settle
 import costsplitter.shared.generated.resources.settled
+import costsplitter.shared.generated.resources.share
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -94,8 +110,29 @@ internal fun EventRoute(
     viewModel: EventViewModel = viewModel { EventViewModel(eventId, repository) }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val delete = LocalDelete.current
+    var settling by rememberSaveable(eventId) { mutableStateOf(false) }
+    var sharing by rememberSaveable(eventId) { mutableStateOf(false) }
+    val details = (uiState as? EventUiState.Ready)?.details
+    if (details != null && settling) {
+        SettlementDialog(
+            details = details,
+            onRecord = { repository.recordRepayment(eventId, it) },
+            onDelete = { id ->
+                delete(Deletion(Res.string.delete_repayment, after = { settling = false }) {
+                    repository.deleteRepayment(eventId, id)
+                })
+            },
+            onDismiss = { settling = false }
+        )
+    }
+    if (details != null && sharing) {
+        ShareDialog(details) { sharing = false }
+    }
     EventScreen(
         uiState = uiState,
+        onSettle = { settling = true },
+        onShare = { sharing = true },
         selectedItemId = selectedItemId,
         selectedPersonId = selectedPersonId,
         showBackButton = showBackButton,
@@ -120,6 +157,8 @@ internal fun EventScreen(
     onAddItem: () -> Unit,
     onItemClick: (Long) -> Unit,
     onPersonClick: (Long) -> Unit,
+    onSettle: () -> Unit,
+    onShare: () -> Unit,
     onRate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -143,6 +182,8 @@ internal fun EventScreen(
                         onBack = onBack,
                         onEditEvent = onEditEvent,
                         onAddItem = onAddItem,
+                        onSettle = onSettle,
+                        onShare = onShare,
                         onRate = onRate
                     )
                     if (!isSideBySide) {
@@ -197,6 +238,8 @@ private fun EventTopBar(
     onBack: () -> Unit,
     onEditEvent: () -> Unit,
     onAddItem: () -> Unit,
+    onSettle: () -> Unit,
+    onShare: () -> Unit,
     onRate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -221,6 +264,8 @@ private fun EventTopBar(
             OverflowMenu(
                 actions = listOf(
                     OverflowAction(Res.string.add_item, Res.drawable.ic_add, onAddItem),
+                    OverflowAction(Res.string.settle, Res.drawable.ic_settle, onSettle),
+                    OverflowAction(Res.string.share, Res.drawable.ic_share, onShare),
                     OverflowAction(Res.string.rate, Res.drawable.ic_star, onRate)
                 )
             )
@@ -324,7 +369,22 @@ private fun LazyListScope.itemRows(
             count = items.size,
             onClick = { onItemClick(item.id) },
             selected = item.id == selectedItemId,
-            trailingContent = { AmountText(item.amount, currencySymbol) }
+            trailingContent = { AmountText(item.amount, currencySymbol) },
+            supportingContent = {
+                Column {
+                    val subtitle = listOf(item.date, item.category).filter(String::isNotBlank).joinToString(" · ")
+                    if (subtitle.isNotEmpty()) Text(subtitle)
+                    if (item.paid != item.amount) {
+                        WarningText(
+                            stringResource(
+                                Res.string.payment_mismatch,
+                                item.paid.format(currencySymbol),
+                                item.amount.format(currencySymbol)
+                            )
+                        )
+                    }
+                }
+            }
         ) {
             Text(text = item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -363,6 +423,7 @@ private fun EventScreenPreview() {
     CostSplitterTheme {
         EventScreen(
             uiState = EventUiState.Ready(
+                details = EventDetails(Event(1, "Beach trip", "$"), emptyList(), emptyList()),
                 name = "Beach trip",
                 currencySymbol = "$",
                 items = listOf(
@@ -382,6 +443,8 @@ private fun EventScreenPreview() {
             onAddItem = {},
             onItemClick = {},
             onPersonClick = {},
+            onSettle = {},
+            onShare = {},
             onRate = {}
         )
     }

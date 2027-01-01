@@ -21,7 +21,8 @@ internal sealed interface EventUiState {
         val name: String,
         val currencySymbol: String,
         val items: List<Item>,
-        val balances: List<PersonBalance>
+        val balances: List<PersonBalance>,
+        val details: EventDetails
     ) : EventUiState
 }
 
@@ -44,5 +45,6 @@ private fun EventDetails.toUiState() = EventUiState.Ready(
     name = event.name,
     currencySymbol = event.currencySymbol,
     items = items,
-    balances = personBalances()
+    balances = personBalances(),
+    details = this
 )

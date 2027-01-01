@@ -37,65 +37,66 @@ internal fun CostSplitterNavDisplay(
     val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
         .copy(horizontalPartitionSpacerSize = 0.dp)
 
-    NavDisplay(
-        backStack = navigator.backStack,
-        modifier = modifier,
-        onBack = navigator::goBack,
-        entryDecorators = listOf(
-            rememberSaveableStateHolderNavEntryDecorator(),
-            rememberViewModelStoreNavEntryDecorator()
-        ),
-        sceneStrategies = listOf(rememberListDetailSceneStrategy<NavKey>(directive = directive)),
-        entryProvider = entryProvider {
-            entry<Destination.Events>(
-                metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { NoEventSelected() })
-            ) {
-                EventsRoute(
-                    repository = repository,
-                    selectedEventId = navigator.selectedEventId,
-                    onEventClick = navigator::openEvent,
-                    onAddEvent = navigator::addEvent,
-                    onRate = onRate
-                )
+    NavigationActions(navigator, modifier) {
+        NavDisplay(
+            backStack = navigator.backStack,
+            onBack = navigator::goBack,
+            entryDecorators = listOf(
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator()
+            ),
+            sceneStrategies = listOf(rememberListDetailSceneStrategy<NavKey>(directive = directive)),
+            entryProvider = entryProvider {
+                entry<Destination.Events>(
+                    metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { NoEventSelected() })
+                ) {
+                    EventsRoute(
+                        repository = repository,
+                        selectedEventId = navigator.selectedEventId,
+                        onEventClick = navigator::openEvent,
+                        onAddEvent = navigator::addEvent,
+                        onRate = onRate
+                    )
+                }
+                entry<Destination.Event>(metadata = ListDetailSceneStrategy.detailPane()) { destination ->
+                    EventRoute(
+                        eventId = destination.eventId,
+                        repository = repository,
+                        selectedItemId = navigator.selectedItemId,
+                        selectedPersonId = navigator.selectedPersonId,
+                        showBackButton = LocalListDetailSceneScope.current == null,
+                        onBack = navigator::goBack,
+                        onEditEvent = { navigator.editEvent(destination.eventId) },
+                        onAddItem = { navigator.addItem(destination.eventId) },
+                        onItemClick = { itemId -> navigator.editItem(destination.eventId, itemId) },
+                        onPersonClick = { personId -> navigator.openPersonSplit(destination.eventId, personId) },
+                        onRate = onRate
+                    )
+                }
+                entry<Destination.PersonSplit>(metadata = ListDetailSceneStrategy.extraPane()) { destination ->
+                    PersonSplitRoute(
+                        eventId = destination.eventId,
+                        personId = destination.personId,
+                        repository = repository,
+                        onBack = navigator::goBack
+                    )
+                }
+                entry<Destination.EventEditor>(metadata = ListDetailSceneStrategy.detailPane()) { destination ->
+                    EventEditorRoute(
+                        eventId = destination.eventId,
+                        repository = repository,
+                        onClose = navigator::goBack
+                    )
+                }
+                entry<Destination.ItemEditor>(metadata = ListDetailSceneStrategy.extraPane()) { destination ->
+                    ItemEditorRoute(
+                        eventId = destination.eventId,
+                        itemId = destination.itemId,
+                        repository = repository,
+                        onClose = navigator::goBack
+                    )
+                }
             }
-            entry<Destination.Event>(metadata = ListDetailSceneStrategy.detailPane()) { destination ->
-                EventRoute(
-                    eventId = destination.eventId,
-                    repository = repository,
-                    selectedItemId = navigator.selectedItemId,
-                    selectedPersonId = navigator.selectedPersonId,
-                    showBackButton = LocalListDetailSceneScope.current == null,
-                    onBack = navigator::goBack,
-                    onEditEvent = { navigator.editEvent(destination.eventId) },
-                    onAddItem = { navigator.addItem(destination.eventId) },
-                    onItemClick = { itemId -> navigator.editItem(destination.eventId, itemId) },
-                    onPersonClick = { personId -> navigator.openPersonSplit(destination.eventId, personId) },
-                    onRate = onRate
-                )
-            }
-            entry<Destination.PersonSplit>(metadata = ListDetailSceneStrategy.extraPane()) { destination ->
-                PersonSplitRoute(
-                    eventId = destination.eventId,
-                    personId = destination.personId,
-                    repository = repository,
-                    onBack = navigator::goBack
-                )
-            }
-            entry<Destination.EventEditor>(metadata = ListDetailSceneStrategy.detailPane()) { destination ->
-                EventEditorRoute(
-                    eventId = destination.eventId,
-                    repository = repository,
-                    onClose = navigator::goBack
-                )
-            }
-            entry<Destination.ItemEditor>(metadata = ListDetailSceneStrategy.extraPane()) { destination ->
-                ItemEditorRoute(
-                    eventId = destination.eventId,
-                    itemId = destination.itemId,
-                    repository = repository,
-                    onClose = navigator::goBack
-                )
-            }
-        }
-    )
+        )
+    }
 }

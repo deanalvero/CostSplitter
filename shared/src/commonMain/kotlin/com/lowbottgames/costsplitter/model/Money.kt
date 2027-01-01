@@ -1,8 +1,8 @@
 package com.lowbottgames.costsplitter.model
 
+import kotlinx.serialization.Serializable
 import kotlin.jvm.JvmInline
 import kotlin.math.absoluteValue
-import kotlinx.serialization.Serializable
 
 private const val MINOR_UNITS_PER_MAJOR = 100L
 private const val FRACTION_DIGITS = 2
@@ -18,14 +18,16 @@ value class Money(val minorUnits: Long) : Comparable<Money> {
 
     override fun compareTo(other: Money): Int = minorUnits.compareTo(other.minorUnits)
 
-    fun toDecimalString(): String {
+    fun toDecimalString(currencySymbol: String = ""): String {
+        if (currencySymbol.isWholeCurrency() && minorUnits % 100 == 0L) return (minorUnits / 100).toString()
         val sign = if (minorUnits < 0) "-" else ""
         return sign + magnitude()
     }
 
     fun format(currencySymbol: String): String {
         val sign = if (minorUnits < 0) "-" else ""
-        return "$sign$currencySymbol ${magnitude()}"
+        val digits = if (currencySymbol.isWholeCurrency()) 0 else FRACTION_DIGITS
+        return "$sign$currencySymbol ${localizedNumber(magnitude(), digits)}"
     }
 
     private fun magnitude(): String {
@@ -41,14 +43,18 @@ value class Money(val minorUnits: Long) : Comparable<Money> {
 
         fun isPartialAmount(text: CharSequence): Boolean = AmountPattern.matches(text)
 
-        fun parse(text: CharSequence): Money? {
+        fun parse(text: CharSequence, currencySymbol: String = ""): Money? {
             val match = AmountPattern.matchEntire(text.trim()) ?: return null
             val (whole, fraction) = match.destructured
             if (whole.isEmpty() && fraction.isEmpty()) return null
             val wholeUnits = whole.ifEmpty { "0" }.toLong() * MINOR_UNITS_PER_MAJOR
-            return Money(wholeUnits + fraction.padEnd(FRACTION_DIGITS, '0').toLong())
+            val units = wholeUnits + fraction.padEnd(FRACTION_DIGITS, '0').toLong()
+            if (currencySymbol.isWholeCurrency() && units % 100 != 0L) return null
+            return Money(units)
         }
     }
 }
 
 fun Iterable<Money>.sum(): Money = fold(Money.Zero, Money::plus)
+
+internal expect fun localizedNumber(value: String, digits: Int): String
