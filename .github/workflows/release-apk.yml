@@ -1,0 +1,79 @@
+name: Release APK
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release-apk:
+    name: Build and sign APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check that the tag matches versionName
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! grep -qF "versionName = \"$version\"" androidApp/build.gradle.kts; then
+            echo "::error file=androidApp/build.gradle.kts::Tag $GITHUB_REF_NAME needs versionName = \"$version\""
+            exit 1
+          fi
+          echo "APK=$RUNNER_TEMP/CostSplitter-$version.apk" >> "$GITHUB_ENV"
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: 21
+
+      - name: Build the unsigned APK
+        run: ./gradlew :androidApp:assembleRelease
+
+      - name: Sign the APK
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          for name in SIGNING_KEYSTORE_BASE64 SIGNING_KEYSTORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Add the $name secret to this repository"
+              exit 1
+            fi
+          done
+
+          keystore="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          base64 --decode <<< "$SIGNING_KEYSTORE_BASE64" > "$keystore"
+
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          "$apksigner" sign \
+            --ks "$keystore" \
+            --ks-pass env:SIGNING_KEYSTORE_PASSWORD \
+            --ks-key-alias "$SIGNING_KEY_ALIAS" \
+            --key-pass env:SIGNING_KEY_PASSWORD \
+            --out "$APK" \
+            androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk
+          "$apksigner" verify --verbose --print-certs "$APK"
+
+      - name: Attach the APK to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "CostSplitter ${GITHUB_REF_NAME#v}"
+          fi
+          gh release upload "$GITHUB_REF_NAME" "$APK" --clobber
